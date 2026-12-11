@@ -11,6 +11,34 @@ from kombu.transport.confluentkafka import Channel, QoS  # noqa: E402
 from kombu.utils.json import dumps  # noqa: E402
 
 
+class test_Channel_delete:
+
+    def _channel(self, consumers):
+        channel = Channel.__new__(Channel)
+        channel._kafka_consumers = consumers
+        channel._client = Mock()
+        return channel
+
+    def test_delete_without_cached_consumer(self):
+        # Deleting before the first read must still delete the topic
+        # instead of raising KeyError from the consumer cache (#2929).
+        channel = self._channel({})
+
+        channel._delete('orders')
+
+        channel.client.delete_topics.assert_called_once_with(['orders'])
+
+    def test_delete_closes_cached_consumer(self):
+        consumer = Mock()
+        channel = self._channel({'orders': consumer})
+
+        channel._delete('orders')
+
+        consumer.close.assert_called_once_with()
+        assert channel._kafka_consumers == {}
+        channel.client.delete_topics.assert_called_once_with(['orders'])
+
+
 class test_QoS:
 
     def test_get_preserves_kafka_message_metadata(self):
